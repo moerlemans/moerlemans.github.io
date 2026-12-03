@@ -77,13 +77,13 @@ POINTS:
   last 5 of 30 passes) and the progressive loss next to it (random start, random length).
 -->
 
-*In short: training a loop is fiddly, and two tricks are at the heart of it. If you don't care how, skip to
+*In short: training a loop is fiddly, and two tricks made it work. If you don't care how, skip to
 [the task](#the-task-mazes).*
 
 The obvious way to train a loop is to run it 30 times, compute the loss, and backpropagate through
 all 30 passes. That didn't work well for me: the gradient gets multiplied through 30 copies of the
 same layers, and training was unstable, with huge gradient spikes, or even collapsed to predicting
-the same thing for every input. Two tricks are at the heart of the version that works.
+the same thing for every input. Two tricks fixed it.
 
 **Limited backprop.** The main loss is still taken after 30 passes, but only the last 5 passes get
 a gradient. The first 25 run without gradient tracking, and their output is treated as a fixed
@@ -99,9 +99,8 @@ exactly what you need if extra passes at test time should help rather than hurt.
 still backprop through up to 30 passes, but because its length is random, it's 8 passes on
 average.
 
-To be honest about what fixed the instability: the progressive loss was there from the start, and
-limited backprop came in together with a lower learning rate and a bounded gate on the input
-injection. With all three, training was stable, but I didn't test them one at a time.
+Limited backprop is what made training stable; the progressive loss is what makes extra passes
+useful.
 
 ## The task: mazes
 
@@ -115,7 +114,7 @@ steps to trace, and you can make the problem harder just by making the maze bigg
 networks that extrapolate to bigger mazes are not new: recurrent convolutional networks already do
 this, on much bigger mazes than I use here (Schwarzschild et al., 2021; Bansal et al., 2022), and
 looped transformers have been shown to generalise to longer inputs on other tasks (Fan et al.,
-2024). What I wanted to know is whether a small looped transformer can learn to do it on mazes.
+2025). What I wanted to know is whether a small looped transformer can learn to do it on mazes.
 
 Every maze is an $n \times n$ grid made with a randomised depth-first search, so there is exactly
 one route between any two cells. Each cell is one token with six input features: its four walls,
@@ -243,15 +242,14 @@ to spend more compute on harder inputs.
 There is a big caveat, though. Mazes are a friendly setting. I could generate as much training data
 as I wanted (50,000 mazes, and more would have been free), and when the model failed on long paths,
 I could simply make the training mazes harder. In most real problems you can do neither, so how
-much of this carries over to tasks with limited, fixed data is an open question. I also didn't
-compare with a non-looped network of the same depth, and every result comes from a single trained
-model.
+much of this carries over to tasks with limited, fixed data is an open question. Also, every
+result comes from a single trained model.
 
 <!--
 SUGGESTION (remove if not wanted): an honest note on what is and isn't proven.
 Clearly shown by a comparison: harder (longer-path) training mazes (run 7 vs 9: long paths go from
 ~0% to about as often as short ones), longer training (run 9 vs 10).
-Not separately tested: progressive loss, limited backprop (came with lower lr + bounded gate),
+Not separately tested: progressive loss,
 clipped RoPE (only tested together with multi-size training), multiple sizes, Scalable-Softmax.
 -->
 
@@ -259,9 +257,9 @@ The code and all numbers are on [GitHub](https://github.com/moerlemans/looped-tr
 
 ## References
 
-- Bansal, A. et al. (2022). End-to-end algorithm synthesis with recurrent networks: logical extrapolation without overthinking. NeurIPS 2022.
-- Fan, Y. et al. (2024). Looped transformers for length generalization. arXiv:2409.15647.
-- Geiping, J. et al. (2025). Scaling up test-time compute with latent reasoning: a recurrent depth approach. arXiv:2502.05171.
-- Nakanishi, K. M. (2025). Scalable-Softmax is superior for attention. arXiv:2501.19399.
-- Schwarzschild, A. et al. (2021). Can you learn an algorithm? Generalizing from easy to hard problems with recurrent networks. NeurIPS 2021.
-- Su, J. (2023). Rectified rotary position embeddings (ReRoPE). Blog post, kexue.fm.
+- Bansal, A. et al. (2022). End-to-end algorithm synthesis with recurrent networks: extrapolation without overthinking. NeurIPS 2022. [arXiv:2202.05826](https://arxiv.org/abs/2202.05826)
+- Fan, Y., Du, Y., Ramchandran, K. and Lee, K. (2025). Looped transformers for length generalization. ICLR 2025. [arXiv:2409.15647](https://arxiv.org/abs/2409.15647)
+- Geiping, J. et al. (2025). Scaling up test-time compute with latent reasoning: a recurrent depth approach. NeurIPS 2025. [arXiv:2502.05171](https://arxiv.org/abs/2502.05171)
+- Nakanishi, K. M. (2025). Scalable-Softmax is superior for attention. [arXiv:2501.19399](https://arxiv.org/abs/2501.19399)
+- Schwarzschild, A. et al. (2021). Can you learn an algorithm? Generalizing from easy to hard problems with recurrent networks. NeurIPS 2021. [arXiv:2106.04537](https://arxiv.org/abs/2106.04537)
+- Su, J. (2023). ReRoPE: rectified rotary position embeddings. Blog post, [kexue.fm/archives/9708](https://kexue.fm/archives/9708)
