@@ -224,8 +224,6 @@ Not separately tested: progressive loss, limited backprop, multiple sizes, Scala
 
 The code and all numbers are on [GitHub](https://github.com/moerlemans/looped-transformers-maze).
 
-<!-- TODO: the repo only has the initial commit on GitHub; push the code before publishing. -->
-
 ## References
 
 - Bansal, A. et al. (2022). End-to-end algorithm synthesis with recurrent networks: logical extrapolation without overthinking. NeurIPS 2022.
