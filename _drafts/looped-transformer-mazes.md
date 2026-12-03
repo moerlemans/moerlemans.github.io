@@ -26,10 +26,11 @@ goal; a maze counts as solved only if every cell is right. Trained on mazes of a
 30 passes through its loop, a model with fewer than a million parameters solves 0% of 33×33 mazes
 at those 30 passes, and 62% when it gets 1500 passes.
 
-In the animation below, the counter in the middle shows how many passes the model has made so far
-(the pulse running through the loop is one round). On the right, the cells it currently marks as
-path are filled in: green if they really are on the path, blue if not. The thin green line with
-arrows is the true path, from the green start to the red goal.
+In the animation below, the counter in the middle shows how many passes the model has made so far;
+it jumps in steps of 10, and the pulse goes once around the loop per 10 passes. On the right, the
+cells it marks as path at that count are filled in: green if they really are on the path, blue if
+not. In between, the prediction of every single pass shows up in faint blue. The thin green line
+with arrows is the true path, from the green start to the red goal.
 
 ![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
 
@@ -76,12 +77,13 @@ POINTS:
   last 5 of 30 passes) and the progressive loss next to it (random start, random length).
 -->
 
-*In short: training a loop is fiddly, and two tricks made it work. If you don't care how, skip to
+*In short: training a loop is fiddly, and two tricks are at the heart of it. If you don't care how, skip to
 [the task](#the-task-mazes).*
 
 The obvious way to train a loop is to run it 30 times, compute the loss, and backpropagate through
-all 30 passes. That didn't work for me: the gradient gets multiplied through 30 copies of the same
-layers, and training collapsed to predicting the same thing for every input. Two tricks fixed it.
+all 30 passes. That didn't work well for me: the gradient gets multiplied through 30 copies of the
+same layers, and training was unstable, with huge gradient spikes, or even collapsed to predicting
+the same thing for every input. Two tricks are at the heart of the version that works.
 
 **Limited backprop.** The main loss is still taken after 30 passes, but only the last 5 passes get
 a gradient. The first 25 run without gradient tracking, and their output is treated as a fixed
@@ -95,7 +97,11 @@ ended up (1 up to the passes that are left), and then it's scored. So the model 
 "what to do at pass 17". It has to learn a step that **improves any intermediate state**, which is
 exactly what you need if extra passes at test time should help rather than hurt. This term can
 still backprop through up to 30 passes, but because its length is random, it's 8 passes on
-average. With the two together, training was stable.
+average.
+
+To be honest about what fixed the instability: the progressive loss was there from the start, and
+limited backprop came in together with a lower learning rate and a bounded gate on the input
+injection. With all three, training was stable, but I didn't test them one at a time.
 
 ## The task: mazes
 
@@ -107,8 +113,9 @@ POINTS:
 Mazes are a nice test because "thinking longer" has a clear meaning: a longer path takes more
 steps to trace, and you can make the problem harder just by making the maze bigger. Recurrent
 networks that extrapolate to bigger mazes are not new: recurrent convolutional networks already do
-this, on much bigger mazes than I use here (Schwarzschild et al., 2021; Bansal et al., 2022). What
-I wanted to know is whether a transformer can do it too.
+this, on much bigger mazes than I use here (Schwarzschild et al., 2021; Bansal et al., 2022), and
+looped transformers have been shown to generalise to longer inputs on other tasks (Fan et al.,
+2024). What I wanted to know is whether a small looped transformer can learn to do it on mazes.
 
 Every maze is an $n \times n$ grid made with a randomised depth-first search, so there is exactly
 one route between any two cells. Each cell is one token with six input features: its four walls,
@@ -145,7 +152,7 @@ POINTS:
 *In short: the model has to work the same way on a big maze as on the small ones it was trained on.
 If you don't care how, skip to [the results](#results).*
 
-So a single pass has to work on any maze size. I made three changes. The training mazes stay small
+So a single pass has to work on any maze size. I made three kinds of changes. The training mazes stay small
 (5×5 to 12×12), so everything from 13×13 to 33×33 is still out of sample.
 
 **Multiple training sizes.** Instead of only 9×9, the 50,000 training mazes are spread evenly over
@@ -156,9 +163,9 @@ a small and a large grid.
 
 - *Clipped RoPE.* Rotary position encodings (RoPE) tell attention how far apart two cells are. On a
   bigger maze the model meets distances it has never seen, the most likely reason the 9×9 model
-  broke. So I clip the relative offset to at most 2 cells in each direction, a 2D version of ReRoPE (Su,
-  2023): nearby cells keep their exact offset, and everything further away is just "far, in this
-  direction". A bigger maze then contains no distance the model hasn't seen. Attention itself stays
+  broke. So I clip the relative offset at 2 cells in each direction, a 2D version of ReRoPE (Su, 2023):
+  direct neighbours (an offset of -1, 0 or +1 per axis) keep their exact offset, and everything 2 or
+  more cells away is just "far, in this direction". A bigger maze then contains no distance the model hasn't seen. Attention itself stays
   global: every cell can still look at every other cell.
 - *Scalable-Softmax* (Nakanishi, 2025). The more tokens a softmax has to cover, the more thinly it
   spreads its attention. Scalable-Softmax multiplies the attention scores by $s \log T$, with $T$
@@ -166,10 +173,10 @@ a small and a large grid.
   maze as over the 81 cells of a 9×9 maze.
 
 **Harder training mazes.** With a random start and goal, most paths in small mazes are short (the
-median is 8 cells at 5×5 and 30 at 12×12), while paths in big mazes are long (114 at 25×25, 174 at
+median is 8 cells at 5×5 and 31 at 12×12), while paths in big mazes are long (114 at 25×25, 174 at
 33×33). An earlier model solved big mazes almost only when the path happened to be short. So for
 half of the training mazes I put the goal among the 25% of cells farthest from the start. That
-raises the median 12×12 training path from 30 to 48 cells.
+raises the median 12×12 training path from 31 to 49 cells.
 
 ## Results
 
@@ -203,14 +210,15 @@ brings that to 89.5% and 61.5% at 1500 passes, and 33×33 is still going up. Nea
 out-of-sample performance comes *after* the number of passes it was trained with.
 
 **It solves long paths, not just lucky short ones.** At 33×33 with 1500 passes, paths of more than
-300 cells are solved 69% of the time (25 of the 36 such mazes). That's more than twice the longest path it could have seen
-in training (at most 144 cells in a 12×12 maze).
+300 cells are solved 69% of the time (25 of the 36 such mazes). That's more than two and a half
+times the longest path in the training data (113 cells).
 
-Thinking longer isn't free, of course: 1500 passes on one 33×33 maze take about 40 seconds on my
-laptop GPU, against under a second for 30 passes.
+Thinking longer isn't free, of course: 1500 passes on one 33×33 maze take about 30 to 40 seconds on
+my laptop GPU, against under a second for 30 passes.
 
-**Extra passes rarely hurt.** Once a maze is solved, it almost always stays solved: only 5 of the
-200 33×33 mazes were solved at some point and then lost again.
+**Extra passes rarely hurt.** Once a maze is solved, it almost always stays solved. Of the mazes
+solved at some point, only a few were lost again by pass 1500: 2 of 198 at 19×19, 7 of 186 at
+25×25, and 5 of 128 at 33×33.
 
 ## So what?
 
@@ -226,21 +234,25 @@ POINTS:
 I set out to see whether a looped transformer can *think longer*, and it can. A model with under a
 million parameters learned to solve mazes, and because it's a loop, how much compute it spends is
 a choice you make at test time, not something fixed by the architecture. That choice matters: on
-mazes up to 33×33, far bigger than anything it was trained on, it goes from almost nothing at its
-training budget of 30 passes to solving most mazes when it gets hundreds of passes. The loop
-didn't just save parameters; it learned a procedure that keeps improving its answer for as long as
-you let it run. That makes looped transformers a very promising direction for problems that need
-more reasoning than a fixed-depth network can give.
+25×25 and 33×33 mazes, far bigger than anything it was trained on, it goes from almost nothing at
+its training budget of 30 passes to solving most of them when it gets hundreds of passes. The loop
+learned a procedure that keeps improving its answer for hundreds of passes beyond what it was
+trained for. That makes looped transformers a very promising direction for problems where you want
+to spend more compute on harder inputs.
 
 There is a big caveat, though. Mazes are a friendly setting. I could generate as much training data
 as I wanted (50,000 mazes, and more would have been free), and when the model failed on long paths,
 I could simply make the training mazes harder. In most real problems you can do neither, so how
-much of this carries over to tasks with limited, fixed data is an open question.
+much of this carries over to tasks with limited, fixed data is an open question. I also didn't
+compare with a non-looped network of the same depth, and every result comes from a single trained
+model.
 
 <!--
 SUGGESTION (remove if not wanted): an honest note on what is and isn't proven.
-Clearly shown by a comparison: clipped RoPE vs normal RoPE, harder (longer-path) training mazes.
-Not separately tested: progressive loss, limited backprop, multiple sizes, Scalable-Softmax.
+Clearly shown by a comparison: harder (longer-path) training mazes (run 7 vs 9: long paths go from
+~0% to about as often as short ones), longer training (run 9 vs 10).
+Not separately tested: progressive loss, limited backprop (came with lower lr + bounded gate),
+clipped RoPE (only tested together with multi-size training), multiple sizes, Scalable-Softmax.
 -->
 
 The code and all numbers are on [GitHub](https://github.com/moerlemans/looped-transformers-maze).
@@ -248,6 +260,7 @@ The code and all numbers are on [GitHub](https://github.com/moerlemans/looped-tr
 ## References
 
 - Bansal, A. et al. (2022). End-to-end algorithm synthesis with recurrent networks: logical extrapolation without overthinking. NeurIPS 2022.
+- Fan, Y. et al. (2024). Looped transformers for length generalization. arXiv:2409.15647.
 - Geiping, J. et al. (2025). Scaling up test-time compute with latent reasoning: a recurrent depth approach. arXiv:2502.05171.
 - Nakanishi, K. M. (2025). Scalable-Softmax is superior for attention. arXiv:2501.19399.
 - Schwarzschild, A. et al. (2021). Can you learn an algorithm? Generalizing from easy to hard problems with recurrent networks. NeurIPS 2021.
