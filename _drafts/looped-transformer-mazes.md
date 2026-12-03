@@ -17,10 +17,19 @@ A normal neural network spends the same amount of compute on every input: an eas
 hard one both go through the same stack of layers once. A *looped* transformer works differently.
 It applies the same small block of layers over and over, so you can decide at test time how long it
 gets to think. I wanted to see whether that actually works: if you train such a model on small
-mazes, can it solve much bigger ones simply by looping longer?
+mazes, can it solve much bigger ones simply by looping longer? That would be useful: big problems
+are expensive to train on, and "spend more compute on harder problems" is also the idea behind the
+newer chatbots that think before they answer.
 
-It can. A model with fewer than a million parameters, trained on mazes of at most 12×12 with 30
-loops, solves 0% of 33×33 mazes at those 30 loops, and 62% when it gets 1500.
+It can. The model gets a maze and marks, for every cell, whether it's on the path from start to
+goal; a maze counts as solved only if every cell is right. Trained on mazes of at most 12×12 with
+30 passes through its loop, a model with fewer than a million parameters solves 0% of 33×33 mazes
+at those 30 passes, and 62% when it gets 1500 passes.
+
+In the animation below, the counter in the middle shows how many passes the model has made so far
+(the pulse running through the loop is one round). On the right, the cells it currently marks as
+path are filled in: green if they really are on the path, blue if not. The thin green line with
+arrows is the true path, from the green start to the red goal.
 
 ![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
 
@@ -67,6 +76,9 @@ POINTS:
   last 5 of 30 passes) and the progressive loss next to it (random start, random length).
 -->
 
+*In short: training a loop is fiddly, and two tricks made it work. If you don't care how, skip to
+[the task](#the-task-mazes).*
+
 The obvious way to train a loop is to run it 30 times, compute the loss, and backpropagate through
 all 30 passes. That didn't work for me: the gradient gets multiplied through 30 copies of the same
 layers, and training collapsed to predicting the same thing for every input. Two tricks fixed it.
@@ -74,14 +86,16 @@ layers, and training collapsed to predicting the same thing for every input. Two
 **Limited backprop.** The main loss is still taken after 30 passes, but only the last 5 passes get
 a gradient. The first 25 run without gradient tracking, and their output is treated as a fixed
 starting point: a *stop-gradient*. The model still learns what to do at pass 30, but the gradient
-only travels through 5 copies of the core instead of 30, and training stays stable.
+only travels through 5 copies of the core instead of 30.
 
 **Progressive loss** (Bansal et al., 2022). Next to the 30-pass loss, with equal weight, every
 training step adds a second loss with a random length. First the model runs a random number of
 passes without gradient (0 to 29), then a random number of passes with gradient from wherever it
 ended up (1 up to the passes that are left), and then it's scored. So the model can't memorise
 "what to do at pass 17". It has to learn a step that **improves any intermediate state**, which is
-exactly what you need if extra passes at test time should help rather than hurt.
+exactly what you need if extra passes at test time should help rather than hurt. This term can
+still backprop through up to 30 passes, but because its length is random, it's 8 passes on
+average. With the two together, training was stable.
 
 ## The task: mazes
 
@@ -92,8 +106,9 @@ POINTS:
 
 Mazes are a nice test because "thinking longer" has a clear meaning: a longer path takes more
 steps to trace, and you can make the problem harder just by making the maze bigger. Recurrent
-networks that extrapolate to bigger mazes have been shown before with convolutional networks
-(Schwarzschild et al., 2021; Bansal et al., 2022); here I try it with a transformer.
+networks that extrapolate to bigger mazes are not new: recurrent convolutional networks already do
+this, on much bigger mazes than I use here (Schwarzschild et al., 2021; Bansal et al., 2022). What
+I wanted to know is whether a transformer can do it too.
 
 Every maze is an $n \times n$ grid made with a randomised depth-first search, so there is exactly
 one route between any two cells. Each cell is one token with six input features: its four walls,
@@ -127,6 +142,9 @@ POINTS:
   - harder (longer-path) training mazes.
 -->
 
+*In short: the model has to work the same way on a big maze as on the small ones it was trained on.
+If you don't care how, skip to [the results](#results).*
+
 So a single pass has to work on any maze size. I made three changes. The training mazes stay small
 (5×5 to 12×12), so everything from 13×13 to 33×33 is still out of sample.
 
@@ -137,8 +155,8 @@ sizes 5 to 12, one size per batch. The model can no longer tune itself to one gr
 a small and a large grid.
 
 - *Clipped RoPE.* Rotary position encodings (RoPE) tell attention how far apart two cells are. On a
-  bigger maze the model meets distances it has never seen, and that is what broke the 9×9 model. So
-  I clip the relative offset to at most 2 cells in each direction, a 2D version of ReRoPE (Su,
+  bigger maze the model meets distances it has never seen, the most likely reason the 9×9 model
+  broke. So I clip the relative offset to at most 2 cells in each direction, a 2D version of ReRoPE (Su,
   2023): nearby cells keep their exact offset, and everything further away is just "far, in this
   direction". A bigger maze then contains no distance the model hasn't seen. Attention itself stays
   global: every cell can still look at every other cell.
@@ -185,8 +203,11 @@ brings that to 89.5% and 61.5% at 1500 passes, and 33×33 is still going up. Nea
 out-of-sample performance comes *after* the number of passes it was trained with.
 
 **It solves long paths, not just lucky short ones.** At 33×33 with 1500 passes, paths of more than
-300 cells are solved 69% of the time. That's more than twice the longest path it could have seen
+300 cells are solved 69% of the time (25 of the 36 such mazes). That's more than twice the longest path it could have seen
 in training (at most 144 cells in a 12×12 maze).
+
+Thinking longer isn't free, of course: 1500 passes on one 33×33 maze take about 40 seconds on my
+laptop GPU, against under a second for 30 passes.
 
 **Extra passes rarely hurt.** Once a maze is solved, it almost always stays solved: only 5 of the
 200 33×33 mazes were solved at some point and then lost again.
