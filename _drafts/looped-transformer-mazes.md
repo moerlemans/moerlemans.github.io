@@ -24,11 +24,6 @@ loops, solves 0% of 33×33 mazes at those 30 loops, and 62% when it gets 1500.
 
 ![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
 
-*A 33×33 test maze, far bigger than anything seen in training. The counter shows how often the
-core of the network has been applied. Filled cells are what the model currently thinks is the
-path: green if it's right, blue if it's wrong. The thin green line is the true path. At its
-training budget of 30 passes, 168 cells are still wrong; at pass 90 the whole path is correct.*
-
 ## Looped transformers
 
 <!--
