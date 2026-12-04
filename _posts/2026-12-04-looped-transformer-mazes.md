@@ -175,7 +175,7 @@ harder. In for example healthcare, you can do neither. You can't generate extra 
 label costs a doctor's time, and the hard cases, such as rare diseases or unusual scans, are
 exactly the ones you have the fewest examples of.
 
-All code, the trained model and the full experiment log are on GitHub:
+All code and the trained model are on GitHub:
 [github.com/moerlemans/looped-transformers-maze](https://github.com/moerlemans/looped-transformers-maze).
 You can run the model on a maze of your own choice in about half a minute.
 
