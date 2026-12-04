@@ -242,11 +242,9 @@ to spend more compute on harder inputs.
 
 There is a big caveat, though. Mazes are a friendly setting. I could generate as much training data
 as I wanted, and when the model failed on long paths, I could simply make the training mazes
-harder. In healthcare, where I work, you can do neither. You can't generate extra patients, every
+harder. In for example healthcare, you can do neither. You can't generate extra patients, every
 label costs a doctor's time, and the hard cases, such as rare diseases or unusual scans, are
-exactly the ones you have the fewest examples of. Whether a loop learns a procedure that
-generalises from that kind of limited, fixed data is an open question, and the one I'd most like
-to see answered. Also, every result here comes from a single trained model.
+exactly the ones you have the fewest examples of.
 
 <!--
 SUGGESTION (remove if not wanted): an honest note on what is and isn't proven.
