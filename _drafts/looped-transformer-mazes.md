@@ -8,14 +8,6 @@ use_math: true
 **By Marek Oerlemans**
 _December 2026_
 
-<style>
-  /* Figures stick out equally on both sides of the text column (up to the gap next to the
-     fixed sidebar) on wide screens; click for full size. */
-  @media screen and (min-width: 961px) {
-    img.wide { max-width: none; width: 660px; margin-left: -80px; }
-  }
-</style>
-
 <!--
 DRAFT. The HTML comments hold the points that must be in each section (they don't show on the
 rendered page, but they are in the page source: remove them before publishing).
