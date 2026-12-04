@@ -1,5 +1,5 @@
 ---
-layout: default
+layout: post
 title: "Thinking longer: a looped transformer that solves mazes it has never seen"
 use_math: true
 ---
