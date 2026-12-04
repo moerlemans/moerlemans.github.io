@@ -13,3 +13,10 @@ kramdown:
 
 # GoatCounter site code (https://<code>.goatcounter.com). Remove to disable tracking.
 goatcounter: moerlemans
+
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post

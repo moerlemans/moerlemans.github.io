@@ -1,5 +1,5 @@
 ---
-layout: default
+layout: post
 title: "Exploring e-means, the faster brother of k-means"
 use_math: true
 ---

@@ -1,0 +1,15 @@
+---
+layout: default
+---
+{{ content }}
+
+{% if page.previous or page.next %}
+<nav class="post-nav">
+  {% if page.previous %}
+  <a class="post-nav-prev" href="{{ page.previous.url | relative_url }}">&larr; {{ page.previous.title }}</a>
+  {% else %}<span></span>{% endif %}
+  {% if page.next %}
+  <a class="post-nav-next" href="{{ page.next.url | relative_url }}">{{ page.next.title }} &rarr;</a>
+  {% endif %}
+</nav>
+{% endif %}

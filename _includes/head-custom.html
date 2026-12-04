@@ -12,6 +12,14 @@
   .contact-links a:hover, .contact-links a:focus { background: #267CB9; color: #fff; }
   section h2 { margin-top: 32px; padding-bottom: 4px; border-bottom: 1px solid #e5e5e5; }
   section table td:first-child { white-space: nowrap; }
+  .post-nav { display: flex; justify-content: space-between; gap: 12px; margin: 40px 0 0; padding-top: 16px; border-top: 1px solid #e5e5e5; }
+  .post-nav a {
+    display: inline-block; max-width: 48%; padding: 6px 14px; border: 1px solid #267CB9;
+    border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.4;
+    text-decoration: none; transition: background .15s, color .15s;
+  }
+  .post-nav-next { margin-left: auto; text-align: right; }
+  .post-nav a:hover, .post-nav a:focus { background: #267CB9; color: #fff; }
 </style>
 {% if site.goatcounter and jekyll.environment == "production" %}
 <script data-goatcounter="https://{{ site.goatcounter }}.goatcounter.com/count"
