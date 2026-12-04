@@ -93,9 +93,6 @@ POINTS:
   last 5 of 30 passes) and the progressive loss next to it (random start, random length).
 -->
 
-*In short: training a loop is fiddly, and two tricks made it work. If you don't care how, skip to
-[the task](#the-task-mazes).*
-
 The obvious way to train a loop is to run it 30 times, compute the loss, and backpropagate through
 all 30 passes. That didn't work well for me: the gradient gets multiplied through 30 copies of the
 same layers, and training was unstable, with huge gradient spikes, or even collapsed to predicting
@@ -151,9 +148,6 @@ POINTS:
 - Fixes: first the mechanical ones (clipped RoPE, Scalable-Softmax: both make the network
   indifferent to the size), then multiple training sizes, then harder (longer-path) training mazes.
 -->
-
-*In short: the model has to work the same way on a big maze as on the small ones it was trained on.
-If you don't care how, skip to [the results](#results).*
 
 I started out training only on 9×9 mazes. That worked well: the model solved nearly every new 9×9
 maze, building up the path over several passes. But it didn't carry over to other sizes. On bigger
