@@ -8,6 +8,13 @@ use_math: true
 **By Marek Oerlemans**
 _December 2026_
 
+<style>
+  /* Figures may extend into the empty right margin on wide screens; click for full size. */
+  @media screen and (min-width: 961px) {
+    img.wide { max-width: none; width: min(900px, calc(500px + (100vw - 860px) / 2 - 24px)); }
+  }
+</style>
+
 <!--
 DRAFT. The HTML comments hold the points that must be in each section (they don't show on the
 rendered page, but they are in the page source: remove them before publishing).
@@ -39,7 +46,7 @@ So I trained a small model, fewer than a million parameters, on mazes of at most
 passes through its loop, and then gave it 33×33 mazes. At those 30 passes it solves none of them.
 Let it loop for 1500 passes and it solves 62%.
 
-![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
+[![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }}){: .wide}]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
 
 Above you see the looped network working on a 33×33 maze, much bigger than any maze it was trained
 on. The counter in the middle shows how many passes it has made, in steps of 10. On the right is
@@ -80,7 +87,7 @@ trained model for more passes than it was trained with. If it has learned an ite
 rather than a fixed function, extra passes should let it solve harder problems. It can *think
 longer*.
 
-![The loop and how it is trained]({{ '/assets/looped-transformer-mazes/infographic.png' | relative_url }})
+[![The loop and how it is trained]({{ '/assets/looped-transformer-mazes/infographic.png' | relative_url }}){: .wide}]({{ '/assets/looped-transformer-mazes/infographic.png' | relative_url }})
 
 *Figure 1. Top: the looped network and the same network unrolled, with what it stores versus how
 much compute it does. Bottom: the two parts of the training loss, explained in the next section.*
@@ -190,7 +197,7 @@ POINTS:
 This made it work. The final model was trained for 60 epochs with 30 passes. I test it on 200 new
 mazes per size and vary the number of passes at test time.
 
-![Percentage of mazes solved vs number of passes, per maze size]({{ '/assets/looped-transformer-mazes/results.png' | relative_url }})
+[![Percentage of mazes solved vs number of passes, per maze size]({{ '/assets/looped-transformer-mazes/results.png' | relative_url }}){: .wide}]({{ '/assets/looped-transformer-mazes/results.png' | relative_url }})
 
 *Figure 2. Percentage of test mazes solved exactly, against the number of passes at test time (log
 scale). The dashed line marks the 30 passes the model was trained with; everything to the right of
