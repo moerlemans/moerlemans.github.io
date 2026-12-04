@@ -3,7 +3,7 @@ layout: default
 title: Marek Oerlemans
 ---
 
-I'm Marek, and I work on deep learning for cancer risk prediction, with a focus on representation learning for pathology. I'm part of the AI for Oncology group at the Netherlands Cancer Institute — see [aiforoncology.nl](https://www.aiforoncology.nl/) for more on our work.
+I'm Marek, a machine learning researcher. During my PhD I've worked on deep learning for gigapixel images and cancer risk prediction. If you or your organization can use my expertise, feel free to contact me. Also make sure to check out my [blog posts](#blog)!
 
 ## Contact
 
