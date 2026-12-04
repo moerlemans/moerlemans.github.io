@@ -8,22 +8,6 @@ use_math: true
 **By Marek Oerlemans**
 _December 2026_
 
-<!--
-DRAFT. The HTML comments hold the points that must be in each section (they don't show on the
-rendered page, but they are in the page source: remove them before publishing).
--->
-
-<!--
-POINTS (intro):
-- Title and first paragraph: scaling test-time compute.
-- Inkling 2 Mini is where the idea came from.
-- Invite the reader to read on.
-- Mazes are just the task that lets us show it: better with more loops, and very good on unseen
-  (out-of-distribution) sizes.
-- Below the GIF: what you see (a looped transformer and its output every 10 passes on a maze much
-  bigger than its training mazes; the output improves until it is perfect, at pass 90).
--->
-
 A normal neural network spends the same amount of compute on every input: an easy question and a
 hard one both go through the same stack of layers once. A *looped* transformer works differently.
 It applies the same small block of layers over and over, so you can decide at test time how long it
@@ -50,15 +34,6 @@ every pass the answer gets better, until at pass 90 the whole path of 374 cells 
 times as many passes as the model was trained with.
 
 ## Looped transformers
-
-<!--
-POINTS:
-- Bird's eye view of looped transformers.
-- Where the names prelude and coda come from.
-- They save parameters.
-- They have the potential to allow more reasoning once the model is trained
-  (spend more compute at test time by looping more).
--->
 
 A standard transformer is a fixed stack of layers, each with its own weights, and the input goes
 through every layer exactly once. A looped transformer reuses its layers. Mine has three parts,
@@ -87,12 +62,6 @@ much compute it does. Bottom: the two parts of the training loss, explained in t
 
 ## Making the loop learn
 
-<!--
-POINTS:
-- The tricks needed to make it train: limited backprop (stop-gradient: gradient only through the
-  last 5 of 30 passes) and the progressive loss next to it (random start, random length).
--->
-
 The obvious way to train a loop is to run it 30 times, compute the loss, and backpropagate through
 all 30 passes. That didn't work well for me: the gradient gets multiplied through 30 copies of the
 same layers, and training was unstable, with huge gradient spikes, or even collapsed to predicting
@@ -117,14 +86,6 @@ useful.
 
 ## The task: mazes
 
-<!--
-POINTS:
-- In this project we train a network to predict maze solutions.
-- Others used looped transformers for language or Sudoku; we chose mazes.
-- The question, unambiguous: does it get better with more passes, and does it solve sizes it never
-  saw?
--->
-
 In this project I train a network to predict the solution of a maze. Others have used looped and
 recurrent transformers for language (Geiping et al., 2025; Inkling 2 Mini) or for puzzles such as
 Sudoku and mazes of a fixed size (Wang et al., 2025; Jolicoeur-Martineau, 2025). I chose mazes
@@ -141,13 +102,6 @@ and whether it's the start or the goal. For every cell, the model predicts wheth
 path from start to goal. A maze only counts as solved if **every** cell is right.
 
 ## From small mazes to big ones
-
-<!--
-POINTS:
-- Started on 9x9: worked well, but did not scale to other sizes. No numbers here.
-- Fixes: first the mechanical ones (clipped RoPE, Scalable-Softmax: both make the network
-  indifferent to the size), then multiple training sizes, then harder (longer-path) training mazes.
--->
 
 I started out training only on 9×9 mazes. That worked well: the model solved nearly every new 9×9
 maze, building up the path over several passes. But it didn't carry over to other sizes. On bigger
@@ -179,14 +133,6 @@ from the start.
 
 ## Results
 
-<!--
-POINTS:
-- First: this made it work.
-- Show the final results (figure only; the table showed the same).
-- (Main message: results relative to the 30 trained passes; everything gained beyond 30 passes is
-  "thinking longer".)
--->
-
 This made it work. The final model was trained for 60 epochs with 30 passes. I test it on 200 new
 mazes per size and vary the number of passes at test time.
 
@@ -214,17 +160,6 @@ solved at some point, only a few were lost again by pass 1500: 2 of 198 at 19×1
 
 ## So what?
 
-<!--
-POINTS:
-- Back to the intro.
-- We could make a transformer learn to solve mazes.
-- Looping made it adaptable in the amount of compute it uses, and this clearly had an effect.
-- So looped transformers are a very good idea.
-- Caveat: we had a lot of data, and we could make the data harder where necessary. Link it to
-  healthcare.
-- GitHub link.
--->
-
 I set out to see whether a looped transformer can *think longer*, and it can. A model with under a
 million parameters learned to solve mazes, and because it's a loop, how much compute it spends is
 a choice you make at test time, not something fixed by the architecture. That choice matters: on
@@ -239,14 +174,6 @@ as I wanted, and when the model failed on long paths, I could simply make the tr
 harder. In for example healthcare, you can do neither. You can't generate extra patients, every
 label costs a doctor's time, and the hard cases, such as rare diseases or unusual scans, are
 exactly the ones you have the fewest examples of.
-
-<!--
-SUGGESTION (remove if not wanted): an honest note on what is and isn't proven.
-Clearly shown by a comparison: harder (longer-path) training mazes (run 7 vs 9: long paths go from
-~0% to about as often as short ones), longer training (run 9 vs 10).
-Not separately tested: progressive loss,
-clipped RoPE (only tested together with multi-size training), multiple sizes, Scalable-Softmax.
--->
 
 All code, the trained model and the full experiment log are on GitHub:
 [github.com/moerlemans/looped-transformers-maze](https://github.com/moerlemans/looped-transformers-maze).
