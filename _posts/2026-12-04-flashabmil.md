@@ -13,7 +13,7 @@ This is similar to attention in language models, where FlashAttention was introd
 
 The code is open source: [github.com/moerlemans/flashabmil](https://github.com/moerlemans/flashabmil). It computes the same model as the common gated-attention ABMIL encoder (mathematically identical; results match plain PyTorch up to tiny rounding differences), so trained weights still work.
 
-![How FlashABMIL works]({{ '/assets/flashabmil/flashabmil.gif' | relative_url }})
+[![How FlashABMIL works]({{ '/assets/flashabmil/flashabmil.gif' | relative_url }}){: .wide}]({{ '/assets/flashabmil/flashabmil.gif' | relative_url }})
 
 ## ABMIL in a nutshell
 
