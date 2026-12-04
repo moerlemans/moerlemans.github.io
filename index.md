@@ -3,7 +3,7 @@ layout: default
 title: Marek Oerlemans
 ---
 
-I'm Marek, a machine learning researcher. During my PhD I've worked on deep learning for gigapixel images and cancer risk prediction. If you or your organization can use my expertise, feel free to contact me. Also make sure to check out my [blog posts](#blog)!
+I'm Marek, a machine learning researcher. During my PhD, I've worked on deep learning for gigapixel images and cancer risk prediction. I have a background in numerical mathematics, stochastics and financial econometrics. If you or your organization can use my expertise, feel free to contact me. Also make sure to check out my [blog posts](#blog)!
 
 ## Contact
 
