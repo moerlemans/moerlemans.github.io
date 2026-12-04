@@ -9,9 +9,10 @@ use_math: true
 _December 2026_
 
 <style>
-  /* Figures may extend into the empty right margin on wide screens; click for full size. */
+  /* Figures stick out equally on both sides of the text column (up to the gap next to the
+     fixed sidebar) on wide screens; click for full size. */
   @media screen and (min-width: 961px) {
-    img.wide { max-width: none; width: min(900px, calc(500px + (100vw - 860px) / 2 - 24px)); }
+    img.wide { max-width: none; width: 660px; margin-left: -80px; }
   }
 </style>
 
