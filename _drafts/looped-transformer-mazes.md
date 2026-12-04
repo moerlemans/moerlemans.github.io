@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "Thinking longer: a looped transformer that solves mazes it has never seen"
+title: "Thinking longer: scaling test-time compute with a looped transformer"
 use_math: true
 ---
 
-# Thinking longer: a looped transformer that solves mazes it has never seen
+# Thinking longer: scaling test-time compute with a looped transformer
 **By Marek Oerlemans**
 _December 2026_
 
@@ -13,40 +13,56 @@ DRAFT. The HTML comments hold the points that must be in each section (they don'
 rendered page, but they are in the page source: remove them before publishing).
 -->
 
+<!--
+POINTS (intro):
+- Title and first paragraph: scaling test-time compute.
+- Inkling 2 Mini is where the idea came from.
+- Invite the reader to read on.
+- Mazes are just the task that lets us show it: better with more loops, and very good on unseen
+  (out-of-distribution) sizes.
+- Below the GIF: what you see (a looped transformer and its output every 10 passes on a maze much
+  bigger than its training mazes; the output improves until it is perfect, at pass 90).
+-->
+
 A normal neural network spends the same amount of compute on every input: an easy question and a
 hard one both go through the same stack of layers once. A *looped* transformer works differently.
 It applies the same small block of layers over and over, so you can decide at test time how long it
-gets to think. I wanted to see whether that actually works: if you train such a model on small
-mazes, can it solve much bigger ones simply by looping longer? That would be useful: big problems
-are expensive to train on, and "spend more compute on harder problems" is also the idea behind the
-newer chatbots that think before they answer.
+gets to think. Spending more compute on harder problems, *scaling test-time compute*, is also the
+idea behind the newer chatbots that think before they answer. I got curious about looping when
+Thinking Machines released Inkling 2 Mini, a language model that runs its middle layers several
+times for every token. In this post I'll tell you about my exploration of looped transformers, and
+how I taught one to solve mazes.
 
-It can. The model gets a maze and marks, for every cell, whether it's on the path from start to
-goal; a maze counts as solved only if every cell is right. Trained on mazes of at most 12×12 with
-30 passes through its loop, a model with fewer than a million parameters solves 0% of 33×33 mazes
-at those 30 passes, and 62% when it gets 1500 passes.
-
-In the animation below, the counter in the middle shows how many passes the model has made so far;
-it jumps in steps of 10, and the pulse goes once around the loop per 10 passes. On the right, the
-cells it marks as path at that count are filled in: green if they really are on the path, blue if
-not. In between, the prediction of every single pass shows up in faint blue. The thin green line
-with arrows is the true path, from the green start to the red goal.
+Mazes are just the playground here. What I wanted to show is that a looped transformer gets better
+the more passes it makes, and that this lets it solve problems far outside what it was trained on.
+So I trained a small model, fewer than a million parameters, on mazes of at most 12×12 with 30
+passes through its loop, and then gave it 33×33 mazes. At those 30 passes it solves none of them.
+Let it loop for 1500 passes and it solves 62%.
 
 ![A 33×33 maze goes into the looped network; the predicted path grows with every pass]({{ '/assets/looped-transformer-mazes/hero.gif' | relative_url }})
+
+Above you see the looped network working on a 33×33 maze, much bigger than any maze it was trained
+on. The counter in the middle shows how many passes it has made, in steps of 10. On the right is
+its answer after that many passes: cells it marks as path are filled in green if they really are on
+the path and blue if not, and the prediction of every single pass in between shows up in faint
+blue. The thin green line with arrows is the true path, from the green start to the red goal. With
+every pass the answer gets better, until at pass 90 the whole path of 374 cells is right, three
+times as many passes as the model was trained with.
 
 ## Looped transformers
 
 <!--
 POINTS:
 - Bird's eye view of looped transformers.
+- Where the names prelude and coda come from.
 - They save parameters.
 - They have the potential to allow more reasoning once the model is trained
   (spend more compute at test time by looping more).
 -->
 
 A standard transformer is a fixed stack of layers, each with its own weights, and the input goes
-through every layer exactly once. A looped transformer reuses its layers. Mine has three parts
-(the names come from Geiping et al., 2025):
+through every layer exactly once. A looped transformer reuses its layers. Mine has three parts,
+named after music by Geiping et al. (2025), where a prelude opens a piece and a coda closes it:
 
 - a **prelude** that reads the input once,
 - a **core** of two transformer blocks that is applied again and again; one application is one
@@ -106,102 +122,85 @@ useful.
 
 <!--
 POINTS:
-- Introduce the specific problem: mazes.
+- In this project we train a network to predict maze solutions.
+- Others used looped transformers for language or Sudoku; we chose mazes.
+- The question, unambiguous: does it get better with more passes, and does it solve sizes it never
+  saw?
 -->
 
-Mazes are a nice test because "thinking longer" has a clear meaning: a longer path takes more
-steps to trace, and you can make the problem harder just by making the maze bigger. Recurrent
-networks that extrapolate to bigger mazes are not new: recurrent convolutional networks already do
-this, on much bigger mazes than I use here (Schwarzschild et al., 2021; Bansal et al., 2022), and
-looped transformers have been shown to generalise to longer inputs on other tasks (Fan et al.,
-2025). What I wanted to know is whether a small looped transformer can learn to do it on mazes.
+In this project I train a network to predict the solution of a maze. Others have used looped and
+recurrent transformers for language (Geiping et al., 2025; Inkling 2 Mini) or for puzzles such as
+Sudoku and mazes of a fixed size (Wang et al., 2025; Jolicoeur-Martineau, 2025). I chose mazes
+because they have a dial for difficulty: make the maze bigger and the path gets longer, so it
+takes more steps to trace. That makes "thinking longer" easy to test. Recurrent convolutional
+networks are known to extrapolate to bigger mazes (Schwarzschild et al., 2021; Bansal et al.,
+2022), and looped transformers to longer inputs on other tasks (Fan et al., 2025). My question
+was: can a small looped transformer, trained only on small mazes, keep improving with extra
+passes and solve mazes much bigger than any it has seen?
 
 Every maze is an $n \times n$ grid made with a randomised depth-first search, so there is exactly
 one route between any two cells. Each cell is one token with six input features: its four walls,
 and whether it's the start or the goal. For every cell, the model predicts whether it's on the
 path from start to goal. A maze only counts as solved if **every** cell is right.
 
-## First try: 9×9 mazes
+## From small mazes to big ones
 
 <!--
 POINTS:
-- Show the validation results on 9x9.
--->
-
-I first trained on 50,000 mazes of 9×9, with 30 passes. The model learns the task: it solves 99.5%
-of new 9×9 mazes. You can see the loop at work if you look pass by pass. After 1 pass it solves
-almost nothing (7%), after 5 passes 78.5%, and from about 8 passes on nearly everything (99%). It
-doesn't jump to the answer; it builds the path up over several passes.
-
-But it doesn't work on bigger mazes. On 13×13 it solves 2% at 30 passes, and only 4% with 500
-passes. On 19×19 and up it solves nothing at all, however long it loops, and its internal state
-never settles. Extra passes can't help if a single pass already breaks on a bigger grid.
-
-## Scaling up to bigger mazes
-
-<!--
-POINTS:
-- We want to consider bigger mazes, so we need more fixes:
-  - multiple training sizes,
-  - clipped RoPE,
-  - Scalable-Softmax (under clipped RoPE: both make the network indifferent to the size),
-  - harder (longer-path) training mazes.
+- Started on 9x9: worked well, but did not scale to other sizes. No numbers here.
+- Fixes: first the mechanical ones (clipped RoPE, Scalable-Softmax: both make the network
+  indifferent to the size), then multiple training sizes, then harder (longer-path) training mazes.
 -->
 
 *In short: the model has to work the same way on a big maze as on the small ones it was trained on.
 If you don't care how, skip to [the results](#results).*
 
-So a single pass has to work on any maze size. I made three kinds of changes. The training mazes stay small
-(5×5 to 12×12), so everything from 13×13 to 33×33 is still out of sample.
-
-**Multiple training sizes.** Instead of only 9×9, the 50,000 training mazes are spread evenly over
-sizes 5 to 12, one size per batch. The model can no longer tune itself to one grid size.
+I started out training only on 9×9 mazes. That worked well: the model solved nearly every new 9×9
+maze, building up the path over several passes. But it didn't carry over to other sizes. On bigger
+mazes it failed, however long it looped. Extra passes can't help if a single pass already breaks on
+a bigger grid. So I made the following fixes. The training mazes stay small (5×5 to 12×12), so
+everything from 13×13 to 33×33 is still out of sample.
 
 **Making the network indifferent to the maze size.** Two changes make attention behave the same on
 a small and a large grid.
 
 - *Clipped RoPE.* Rotary position encodings (RoPE) tell attention how far apart two cells are. On a
   bigger maze the model meets distances it has never seen, the most likely reason the 9×9 model
-  broke. So I clip the relative offset at 2 cells in each direction, a 2D version of ReRoPE (Su, 2023):
-  direct neighbours (an offset of -1, 0 or +1 per axis) keep their exact offset, and everything 2 or
-  more cells away is just "far, in this direction". A bigger maze then contains no distance the model hasn't seen. Attention itself stays
-  global: every cell can still look at every other cell.
+  broke. So I clip the relative offset at 2 cells in each direction, a 2D version of ReRoPE (Su,
+  2023): direct neighbours keep their exact offset, and everything 2 or more cells away is just
+  "far, in this direction". A bigger maze then contains no distance the model hasn't seen. Attention
+  itself stays global: every cell can still look at every other cell.
 - *Scalable-Softmax* (Nakanishi, 2025). The more tokens a softmax has to cover, the more thinly it
-  spreads its attention. Scalable-Softmax multiplies the attention scores by $s \log T$, with $T$
-  the number of tokens and $s$ learned, so attention stays as sharp over the 1,089 cells of a 33×33
-  maze as over the 81 cells of a 9×9 maze.
+  spreads its attention. Scalable-Softmax scales the attention scores with the logarithm of the
+  number of tokens (times a learned factor), so attention stays as sharp on a big maze as on a
+  small one.
 
-**Harder training mazes.** With a random start and goal, most paths in small mazes are short (the
-median is 8 cells at 5×5 and 31 at 12×12), while paths in big mazes are long (114 at 25×25, 174 at
-33×33). An earlier model solved big mazes almost only when the path happened to be short. So for
-half of the training mazes I put the goal among the 25% of cells farthest from the start. That
-raises the median 12×12 training path from 31 to 49 cells.
+**Multiple training sizes.** Instead of only 9×9, the training mazes are spread evenly over sizes 5
+to 12, one size per batch. The model can no longer tune itself to one grid size.
+
+**Harder training mazes.** With a random start and goal, most paths in small mazes are short,
+while paths in big mazes are long. An earlier model solved big mazes almost only when the path
+happened to be short. So for half of the training mazes I put the goal among the cells farthest
+from the start.
 
 ## Results
 
 <!--
 POINTS:
-- Show the final results.
+- First: this made it work.
+- Show the final results (figure only; the table showed the same).
 - (Main message: results relative to the 30 trained passes; everything gained beyond 30 passes is
   "thinking longer".)
 -->
 
-The final model was trained for 60 epochs with 30 passes. I test it on 200 new mazes per size and
-vary the number of passes at test time.
+This made it work. The final model was trained for 60 epochs with 30 passes. I test it on 200 new
+mazes per size and vary the number of passes at test time.
 
 ![Percentage of mazes solved vs number of passes, per maze size]({{ '/assets/looped-transformer-mazes/results.png' | relative_url }})
 
 *Figure 2. Percentage of test mazes solved exactly, against the number of passes at test time (log
 scale). The dashed line marks the 30 passes the model was trained with; everything to the right of
 it is thinking longer than it was trained to.*
-
-| size | seen in training? | 10 passes | 20 | **30 (trained)** | 60 | 120 | 500 | 1000 | 1500 |
-|---|---|---|---|---|---|---|---|---|---|
-| 9×9 | yes | 99.5% | 100% | **100%** | 100% | 100% | 100% | 100% | 100% |
-| 13×13 | no | 38% | 94.5% | **99.5%** | 100% | 100% | 100% | 100% | 100% |
-| 19×19 | no | 1% | 18.5% | **56%** | 90% | 93.5% | 97.5% | 98.5% | 98% |
-| 25×25 | no | 0% | 0% | **2%** | 35.5% | 68% | 86.5% | 87.5% | 89.5% |
-| 33×33 | no | 0% | 0% | **0%** | 0.5% | 9% | 45.5% | 56% | 61.5% |
 
 **Bigger mazes need more passes, and the model uses them.** At its training budget of 30 passes,
 the model solves 2% of the 25×25 mazes and none of the 33×33 ones. Just letting it run longer
@@ -227,7 +226,9 @@ POINTS:
 - We could make a transformer learn to solve mazes.
 - Looping made it adaptable in the amount of compute it uses, and this clearly had an effect.
 - So looped transformers are a very good idea.
-- Caveat: we had a lot of data, and we could make the data harder where necessary.
+- Caveat: we had a lot of data, and we could make the data harder where necessary. Link it to
+  healthcare.
+- GitHub link.
 -->
 
 I set out to see whether a looped transformer can *think longer*, and it can. A model with under a
@@ -240,10 +241,12 @@ trained for. That makes looped transformers a very promising direction for probl
 to spend more compute on harder inputs.
 
 There is a big caveat, though. Mazes are a friendly setting. I could generate as much training data
-as I wanted (50,000 mazes, and more would have been free), and when the model failed on long paths,
-I could simply make the training mazes harder. In most real problems you can do neither, so how
-much of this carries over to tasks with limited, fixed data is an open question. Also, every
-result comes from a single trained model.
+as I wanted, and when the model failed on long paths, I could simply make the training mazes
+harder. In healthcare, where I work, you can do neither. You can't generate extra patients, every
+label costs a doctor's time, and the hard cases, such as rare diseases or unusual scans, are
+exactly the ones you have the fewest examples of. Whether a loop learns a procedure that
+generalises from that kind of limited, fixed data is an open question, and the one I'd most like
+to see answered. Also, every result here comes from a single trained model.
 
 <!--
 SUGGESTION (remove if not wanted): an honest note on what is and isn't proven.
@@ -253,13 +256,18 @@ Not separately tested: progressive loss,
 clipped RoPE (only tested together with multi-size training), multiple sizes, Scalable-Softmax.
 -->
 
-The code and all numbers are on [GitHub](https://github.com/moerlemans/looped-transformers-maze).
+All code, the trained model and the full experiment log are on GitHub:
+[github.com/moerlemans/looped-transformers-maze](https://github.com/moerlemans/looped-transformers-maze).
+You can run the model on a maze of your own choice in about half a minute.
 
 ## References
 
 - Bansal, A. et al. (2022). End-to-end algorithm synthesis with recurrent networks: extrapolation without overthinking. NeurIPS 2022. [arXiv:2202.05826](https://arxiv.org/abs/2202.05826)
 - Fan, Y., Du, Y., Ramchandran, K. and Lee, K. (2025). Looped transformers for length generalization. ICLR 2025. [arXiv:2409.15647](https://arxiv.org/abs/2409.15647)
 - Geiping, J. et al. (2025). Scaling up test-time compute with latent reasoning: a recurrent depth approach. NeurIPS 2025. [arXiv:2502.05171](https://arxiv.org/abs/2502.05171)
+- Jolicoeur-Martineau, A. (2025). Less is more: recursive reasoning with tiny networks. [arXiv:2510.04871](https://arxiv.org/abs/2510.04871)
 - Nakanishi, K. M. (2025). Scalable-Softmax is superior for attention. [arXiv:2501.19399](https://arxiv.org/abs/2501.19399)
 - Schwarzschild, A. et al. (2021). Can you learn an algorithm? Generalizing from easy to hard problems with recurrent networks. NeurIPS 2021. [arXiv:2106.04537](https://arxiv.org/abs/2106.04537)
 - Su, J. (2023). ReRoPE: rectified rotary position embeddings. Blog post, [kexue.fm/archives/9708](https://kexue.fm/archives/9708)
+- Thinking Machines (2026). Introducing Inkling 2 Mini. [thinkingmachines.ai/news/inkling-2-mini](https://thinkingmachines.ai/news/inkling-2-mini/)
+- Wang, G. et al. (2025). Hierarchical reasoning model. [arXiv:2506.21734](https://arxiv.org/abs/2506.21734)
