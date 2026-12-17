@@ -6,7 +6,7 @@ permalink: /blog/
 
 # Blog
 
-Everything I've written, newest first. Read counts come from GoatCounter.
+Everything I've written.
 
 <p class="blog-sort" role="group" aria-label="Sort posts">
   <button type="button" data-sort="date" aria-pressed="true">Most recent</button>
@@ -17,7 +17,7 @@ Everything I've written, newest first. Read counts come from GoatCounter.
 {% for post in site.posts %}
   <li data-date="{{ post.date | date: '%s' }}" data-path="{{ post.url | relative_url }}">
     <a href="{{ post.url | relative_url }}">{{ post.title }}</a>
-    <span class="blog-meta">{{ post.date | date: "%B %Y" }}<span class="blog-reads"></span></span>
+    <span class="blog-meta">{{ post.date | date: "%B %Y" }}</span>
   </li>
 {% endfor %}
 </ul>
@@ -42,18 +42,20 @@ Everything I've written, newest first. Read counts come from GoatCounter.
   if (!code || !window.fetch) return;
   // GoatCounter public counter API; needs "Allow adding visitor counts on your website"
   // enabled in the GoatCounter site settings. A 404 means no views yet.
+  // A post that fails (e.g. no views yet) counts as 0; sorting by reads is enabled
+  // as soon as at least one count loads.
+  var loaded = 0;
   Promise.all(items.map(function (li) {
     var url = 'https://' + code + '.goatcounter.com/counter/' + encodeURIComponent(li.dataset.path) + '.json';
     return fetch(url).then(function (r) {
-      if (r.status === 404) return 0;
       if (!r.ok) throw new Error(r.status);
-      return r.json().then(function (d) { return parseInt(String(d.count).replace(/\D/g, ''), 10) || 0; });
-    }).then(function (n) {
-      li.dataset.reads = n;
-      li.querySelector('.blog-reads').textContent = ' · ' + n + (n === 1 ? ' read' : ' reads');
-    });
+      return r.json();
+    }).then(function (d) {
+      li.dataset.reads = parseInt(String(d.count).replace(/\D/g, ''), 10) || 0;
+      loaded++;
+    }).catch(function () { li.dataset.reads = 0; });
   })).then(function () {
-    document.querySelector('.blog-sort [data-sort="reads"]').disabled = false;
-  }).catch(function () { /* counts unavailable: keep date order only */ });
+    if (loaded) document.querySelector('.blog-sort [data-sort="reads"]').disabled = false;
+  });
 })();
 </script>
