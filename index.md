@@ -20,9 +20,10 @@ Interested in my work or have an idea to discuss? Feel free to reach out.
 
 Occasionally, if I find something interesting to write about such as my work as a PhD student or mathematical facts I found out I'll post them here.
 
-{% for post in site.posts %}
+{% for post in site.posts limit:4 %}
 - [{{ post.title }}]({{ post.url | relative_url }}) — {{ post.date | date: "%B %Y" }}
 {% endfor %}
+- **[All blog posts →]({{ '/blog/' | relative_url }})**
 
 ## Selected Papers
 
