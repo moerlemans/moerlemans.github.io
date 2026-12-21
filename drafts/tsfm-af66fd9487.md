@@ -15,14 +15,14 @@ I have a background in econometrics, and time series come back there all the tim
 seasonality, choosing which explanatory variables go in, and one carefully specified model per problem.
 
 Since then I have moved to deep learning, mostly for computer vision, while always keeping a side eye on what is
-happening in econometrics and forecasting. That is how I came across *prior-data fitted networks* (PFNs) and
-*time series foundation models* (TSFMs). This project is me finally getting my hands on them.
+happening in econometrics and forecasting. That is how I came across *prior-data fitted networks* (PFNs: networks trained on simulated datasets to do
+the whole fit-and-predict in one pass) and *time series foundation models* (TSFMs), the same idea for forecasting. This project is me finally getting my hands on them.
 
 The idea behind PFNs and TSFMs is actually surprisingly simple. A classical forecasting model is fitted on your
 history and then predicts the next values. A PFN or TSFM is a large neural network that has already learned *how
 to forecast*, from millions of other series. You hand it your history and what you know about the future, and it
-returns the forecast directly, without fitting anything on your data. Seen that way, both are just an algorithm
-with the same inputs: past inputs and outcomes, plus the new inputs, in; a forecast out.
+returns the forecast directly, without fitting anything on your data. Seen that way, both can be seen as an algorithm
+with the same inputs: past data in, plus what you know about the future, and a forecast out.
 
 In this post I try to answer two questions:
 
@@ -54,7 +54,7 @@ we know at that moment:
 There are two ways to turn this into a forecast.
 
 **Route 1: a classical model (e.g. ARIMA, VAR, LightGBM).** Fit the model's parameters on your own history, then
-apply it. In the usual notation: fit on *x_train, y_train*, then predict *ŷ_test* from *x_test*. For LightGBM, the
+apply it. In the usual notation: fit on *x_train, y_train*, then predict *ŷ_test* from *x_test*. For LightGBM (a widely used model built from many small decision trees), the
 model we use here, *x_train, y_train* are millions of examples cut from 17 years of history (2005–2021): "these
 were the recent values of every variable, and this was the temperature *h* hours later". *x_test* is the same
 kind of input at "now": recent values, at most a week back, plus the sun and calendar ahead.
@@ -65,8 +65,16 @@ variable), plus what is known about the future (*x_predict*: sun and calendar), 
 forecast with its uncertainty, in one step. Nothing is fitted on your data: the model learns from the context
 *in context*, every time it forecasts.
 
-So the context plays the role of the training data, but it is input, not something you fit on. That makes the
-two routes use your data very differently:
+So the context plays the role of the training data, but it is input, not something you fit on. Three words that
+are easy to mix up, and that matter a lot in what follows:
+
+- **training data**: what a model's weights are fitted on (LightGBM: 17 years of your history; a TSFM: millions
+  of other series, before you ever touch it);
+- **context**: the recent history a TSFM is handed at forecast time (here 6 weeks);
+- **input**: everything a model gets when it makes one forecast (LightGBM: *x_test*, at most a week back plus
+  what is known ahead; a TSFM: the context plus *x_predict*).
+
+That makes the two routes use your data very differently:
 
 | | Classical model (LightGBM) | Time series foundation model |
 |---|---|---|
@@ -74,10 +82,11 @@ two routes use your data very differently:
 | **Looks at when forecasting** | recent values (at most a week back) + what is known ahead | the context (last 6 weeks) + what is known ahead, learning from it in context |
 | **How much of your history it can use** | all of it: more history is just more training rows | only what fits in its context window |
 
-Why not simply give the TSFM all 17 years as context? Because TSFMs are transformers, and a transformer's cost
-grows with the *square* of its context length: twice the history costs four times the compute and memory.
-17 years of hourly data is 150,000 values per variable, far beyond what these models can take in. LightGBM has no
-such limit; it handles long histories naturally.
+Why not simply give the TSFM all 17 years as context? Most TSFMs are transformers, and a transformer only works
+well on context lengths it was trained on. Training on long contexts is expensive, because the cost of attention
+grows with the *square* of the context length: twice the history costs four times as much. So these models are
+trained on weeks to months of history: Chronos-2 takes at most 8,192 values, while 17 years of hourly data is
+150,000 values per variable. LightGBM has no such limit; it handles long histories naturally.
 
 ## 2. How good are they?
 
@@ -104,7 +113,7 @@ stays as warm as it is now"), *yesterday* ("the same as 24 hours ago") and *clim
 temperature for this station, date and hour").
 
 **How far off are the forecasts (°C)?** The average miss per lead time, and one to two days ahead the miss that
-1 in 20 forecasts exceeds and the single worst miss. Lower is better; the best model per column is in bold.
+1 in 20 forecasts exceeds and the single worst miss. Lower is better; the best model per column is in bold (rules of thumb not counted).
 
 <table style="border-collapse:collapse">
 <thead>
@@ -134,12 +143,14 @@ temperature for this station, date and hour").
 </table>
 
 - **They are all about equally good.** Every model is off by about 0.8 °C in the next few hours and 2.3–2.7 °C one
-  to two days ahead; nobody would notice the difference in a forecast. LightGBM is a little better on average
-  everywhere.
+  to two days ahead: differences of a few tenths of a degree, which you would hardly notice in a forecast.
+  LightGBM is a little better everywhere (one to two days ahead 0.2–0.3 °C, or 8–13%).
 - **They all clearly beat the rules of thumb**, which are off by 3–3.7 °C one to two days ahead.
-- **Their uncertainty is roughly right.** The true temperature falls inside each model's 80% band 72–77% of the
-  time one to two days ahead: all slightly overconfident.
-- **Big misses happen to every model**: the worst are 14–17 °C.
+- **Their uncertainty is roughly right.** Every model also gives a range that should contain the true
+  temperature 80% of the time (for LightGBM and the rules of thumb: from their errors on 2022–2023). One to two
+  days ahead it does so 72–77% of the time: all slightly overconfident.
+- **Big misses happen to every model**: the worst are 14–17 °C. (Climatology's worst miss is smaller only because
+  it never forecasts anything unusual; on average it is far worse.)
 
 [![The forecast moment with the largest average miss]({{ '/assets/tsfm/miss.png' | relative_url }}){: .wide}]({{ '/assets/tsfm/miss.png' | relative_url }})
 
@@ -152,13 +163,14 @@ is still hundreds of kilometres away.
 
 **The rules.** One laptop GPU with 4 GB, a reasonable training time (in the end about a day and a half), and **no
 real data at all**: every series the model sees in training is generated on the fly by a program. KNMI data is
-only used to evaluate, and we simply use the final checkpoint of the run, so no choice was made on real data.
+only used to evaluate: the small pilot models below were checked on 2022–2023, the test years 2024–2025 were
+only used for the final numbers, and we simply use the final checkpoint of the run.
 
 **The model.** A small transformer of 5 million parameters, the size of Timestral-5M:
 
 - the series is cut into patches of 32 hours, which play the role of words in a language model;
-- attention runs along time, and every 4th layer also *across* series, so the temperature can read its
-  covariates and neighbours;
+- 8 layers; attention runs along time, and 2 of the layers also attend *across* series, so the temperature can
+  read its covariates and neighbours;
 - each series has a role: target, covariate known in advance, or covariate known only up to now;
 - the output is 21 quantiles for the next 128 hours, so one pass gives a full forecast with uncertainty.
 
@@ -175,8 +187,8 @@ only used to evaluate, and we simply use the final checkpoint of the run, so no 
 
 1. **You need surprisingly little to get close.** Before the main run I trained small pilot models to test every
    part. The very first one, 1M parameters trained for **one hour** on synthetic data, was already within 5% of
-   Timestral-5M one to two days ahead on temperature alone. The main model, 5× bigger and trained on about 20×
-   more data, closed that to about 1%.
+   Timestral-5M one to two days ahead on temperature alone (on the 2022–2023 validation years). The main model, 5× bigger and trained on about 20×
+   more data, closed that to about 1% on the 2024–2025 test years.
 2. **The data mix is the real knob.** Removing the weather-shaped family made a pilot 4% worse in the first hours
    and no different one to two days ahead. A small dose of domain knowledge in the synthetic data buys a little,
    exactly where you would expect it.
@@ -190,7 +202,7 @@ as information is added: temperature only (T1), + calendar and sun (T2), + the s
 On temperature alone, one to two days ahead, the laptop model is in the pack with every other model, LightGBM
 included. Two gaps remain:
 
-- **The first hours**, where it is a bit weaker than the rest.
+- **The first hours**, where it is clearly weaker than the rest (0.95 °C against 0.79 for Timestral-209M).
 - **It barely uses the extra information.** LightGBM, and in the first hours also the big TSFMs, gain from the
   station's weather and its neighbours; ours hardly does. With everything available it is a few tenths of a
   degree behind the best TSFM.
@@ -202,7 +214,8 @@ no real data and no fancy post-training, which the big models do get.
 
 The comparison in section 2 is what you get in practice, but it is not entirely fair: LightGBM learned from
 17 years of this exact problem, the TSFMs saw six weeks. That is not a choice we made against them: TSFMs are
-compute-bound by their context window, LightGBM is not, and six weeks is what was feasible on a laptop. So here
+compute-bound by their context window, LightGBM is not, and six weeks is what was feasible on a laptop for all
+five TSFMs (only the fastest, Chronos-2, we also ran on longer windows). So here
 we remove the difference: every model gets **exactly the same data**, the last *N* hours with all covariates,
 and must forecast the next 48 hours.
 
@@ -259,11 +272,12 @@ months, not years. LightGBM simply turns more history into more training rows.
   win. But their context window limits how much history they can use, and that is where LightGBM, trained on
   17 years, pulls ahead.
 - **Training your own TSFM is not that hard.** On temperature alone, one to two days ahead, one hour on a laptop
-  gets you within 5% of Mistral's small model and a day and a half within about 1%, on synthetic data only. It
-  does not match the state of the art, but you can wonder whether that matters, given that the state of the art
-  here is often LightGBM.
+  gets you within 5% of Mistral's small model and a day and a half within about 1%, on synthetic data only. With all
+  inputs available it is a few tenths of a degree further behind, so it does not match the state of the art, but you can wonder whether that matters, given that the state of the art
+  in practice is often a well-tuned LightGBM.
 
-**Limitations.** One dataset, one variable (temperature), one country. "Zero-shot" means the big models never
+**Limitations.** One dataset, one variable (temperature), one country. Temperature is smooth and strongly
+seasonal; series like retail demand (many short, intermittent series, promotions) may behave differently. "Zero-shot" means the big models never
 saw *our* data during this project; their pretraining data may well include weather series.
 
 **Code.** Everything is open source: the synthetic data generator, the training and evaluation code and the
