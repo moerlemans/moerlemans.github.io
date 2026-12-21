@@ -31,6 +31,15 @@ In this post I try to answer two questions:
    data only, and how close does it get to the state-of-the-art TSFMs, several of which are commercially
    available?
 
+**In short:**
+
+- Big TSFMs, a tuned LightGBM and my own laptop model all forecast Dutch temperatures within a few tenths of a
+  degree of each other. LightGBM is a little better.
+- TSFMs win when there is little history; with years of history LightGBM wins, because a TSFM can only read a
+  limited window.
+- Training your own TSFM on a laptop, on synthetic data only, gets surprisingly close.
+- Whatever model you pick, you still need a data scientist.
+
 ---
 
 ## 1. What is a forecasting problem?
@@ -82,11 +91,24 @@ That makes the two routes use your data very differently:
 | **Looks at when forecasting** | recent values (at most a week back) + what is known ahead | the context (last 6 weeks) + what is known ahead, learning from it in context |
 | **How much of your history it can use** | all of it: more history is just more training rows | only what fits in its context window |
 
-Why not simply give the TSFM all 17 years as context? Most TSFMs are transformers, and a transformer only works
-well on context lengths it was trained on. Training on long contexts is expensive, because the cost of attention
-grows with the *square* of the context length: twice the history costs four times as much. So these models are
-trained on weeks to months of history: Chronos-2 takes at most 8,192 values, while 17 years of hourly data is
-150,000 values per variable. LightGBM has no such limit; it handles long histories naturally.
+In code the difference is one line, the `.fit` (simplified):
+
+```python
+# Route 1: classical model, fitted on your history
+model = lightgbm.LGBMRegressor().fit(x_train, y_train)
+y_test_hat = model.predict(x_test)
+
+# Route 2: time series foundation model, pretrained and frozen
+model = Chronos2Pipeline.from_pretrained("amazon/chronos-2")
+y_predict_hat = model.predict_quantiles(
+    [{"target": y_context, "past_covariates": x_context, "future_covariates": x_predict}],
+    prediction_length=48)
+```
+
+Why not simply give the TSFM all 17 years as context? Because TSFMs are usually transformers, and a transformer's
+cost grows with the *square* of its context length: twice the history costs four times the compute and memory.
+17 years of hourly data is 150,000 values per variable, far beyond what these models can take in. LightGBM has no
+such limit; it handles long histories naturally.
 
 ## 2. How good are they?
 
@@ -112,39 +134,38 @@ We compare five TSFMs, **Chronos-2** (Amazon), **TimesFM-3** (Google), **Timestr
 stays as warm as it is now"), *yesterday* ("the same as 24 hours ago") and *climatology* ("the typical
 temperature for this station, date and hour").
 
-**How far off are the forecasts (°C)?** The average miss per lead time, and one to two days ahead the miss that
-1 in 20 forecasts exceeds and the single worst miss. Lower is better; the best model per column is in bold (rules of thumb not counted).
+**How far off are the forecasts (°C)?** The average miss in the first hours and one to two days ahead, and one
+to two days ahead also the miss that 1 in 20 forecasts exceeds and the single worst miss. Lower is better; the best model per column is in bold (rules of thumb not counted).
 
 <table style="border-collapse:collapse">
 <thead>
 <tr style="border-bottom:3px solid #191919">
 <th style="padding:4px 10px;text-align:left"></th>
 <th style="padding:4px 10px;text-align:right">Average miss<br>1–6 h</th>
-<th style="padding:4px 10px;text-align:right">Average miss<br>7–24 h</th>
 <th style="padding:4px 10px;text-align:right">Average miss<br>25–48 h</th>
 <th style="padding:4px 10px;text-align:right">1 in 20 misses<br>is more than (25–48 h)</th>
 <th style="padding:4px 10px;text-align:right">Worst miss<br>(25–48 h)</th>
 </tr>
 </thead>
 <tbody>
-<tr style=""><td colspan="6" style="padding:6px 10px 2px;font-style:italic;color:#666666">Trained on 17 years of station data</td></tr>
-<tr><td style="padding:4px 10px">LightGBM</td><td style="padding:4px 10px;text-align:right"><b>0.77</b></td><td style="padding:4px 10px;text-align:right"><b>1.67</b></td><td style="padding:4px 10px;text-align:right"><b>2.34</b></td><td style="padding:4px 10px;text-align:right"><b>6.1</b></td><td style="padding:4px 10px;text-align:right">17.1</td></tr>
-<tr style="border-top:3px solid #191919;"><td colspan="6" style="padding:6px 10px 2px;font-style:italic;color:#666666">Time series foundation models, zero-shot</td></tr>
-<tr><td style="padding:4px 10px">Timestral-209M (Mistral)</td><td style="padding:4px 10px;text-align:right">0.79</td><td style="padding:4px 10px;text-align:right">1.81</td><td style="padding:4px 10px;text-align:right">2.54</td><td style="padding:4px 10px;text-align:right">6.6</td><td style="padding:4px 10px;text-align:right"><b>14.2</b></td></tr>
-<tr><td style="padding:4px 10px">Chronos-2 (Amazon)</td><td style="padding:4px 10px;text-align:right">0.83</td><td style="padding:4px 10px;text-align:right">1.82</td><td style="padding:4px 10px;text-align:right">2.54</td><td style="padding:4px 10px;text-align:right">6.5</td><td style="padding:4px 10px;text-align:right">16.0</td></tr>
-<tr><td style="padding:4px 10px">TimesFM-3 (Google)</td><td style="padding:4px 10px;text-align:right">0.80</td><td style="padding:4px 10px;text-align:right">1.86</td><td style="padding:4px 10px;text-align:right">2.59</td><td style="padding:4px 10px;text-align:right">6.6</td><td style="padding:4px 10px;text-align:right">15.1</td></tr>
-<tr><td style="padding:4px 10px">t0 (The Forecasting Company)</td><td style="padding:4px 10px;text-align:right">0.82</td><td style="padding:4px 10px;text-align:right">1.92</td><td style="padding:4px 10px;text-align:right">2.62</td><td style="padding:4px 10px;text-align:right">6.8</td><td style="padding:4px 10px;text-align:right">15.2</td></tr>
-<tr><td style="padding:4px 10px">Timestral-5M (Mistral)</td><td style="padding:4px 10px;text-align:right">0.85</td><td style="padding:4px 10px;text-align:right">1.91</td><td style="padding:4px 10px;text-align:right">2.65</td><td style="padding:4px 10px;text-align:right">6.8</td><td style="padding:4px 10px;text-align:right">15.3</td></tr>
-<tr style="border-top:3px solid #191919;"><td colspan="6" style="padding:6px 10px 2px;font-style:italic;color:#666666">Rules of thumb</td></tr>
-<tr><td style="padding:4px 10px">Persistence</td><td style="padding:4px 10px;text-align:right">1.01</td><td style="padding:4px 10px;text-align:right">3.49</td><td style="padding:4px 10px;text-align:right">3.73</td><td style="padding:4px 10px;text-align:right">10.0</td><td style="padding:4px 10px;text-align:right">21.7</td></tr>
-<tr><td style="padding:4px 10px">Yesterday</td><td style="padding:4px 10px;text-align:right">2.42</td><td style="padding:4px 10px;text-align:right">2.34</td><td style="padding:4px 10px;text-align:right">2.96</td><td style="padding:4px 10px;text-align:right">8.1</td><td style="padding:4px 10px;text-align:right">21.6</td></tr>
-<tr><td style="padding:4px 10px">Climatology</td><td style="padding:4px 10px;text-align:right">2.98</td><td style="padding:4px 10px;text-align:right">2.99</td><td style="padding:4px 10px;text-align:right">3.06</td><td style="padding:4px 10px;text-align:right">7.9</td><td style="padding:4px 10px;text-align:right">13.9</td></tr>
+<tr style=""><td colspan="5" style="padding:6px 10px 2px;font-style:italic;color:#666666">Trained on 17 years of station data</td></tr>
+<tr><td style="padding:4px 10px">LightGBM</td><td style="padding:4px 10px;text-align:right"><b>0.77</b></td><td style="padding:4px 10px;text-align:right"><b>2.34</b></td><td style="padding:4px 10px;text-align:right"><b>6.1</b></td><td style="padding:4px 10px;text-align:right">17.1</td></tr>
+<tr style="border-top:3px solid #191919;"><td colspan="5" style="padding:6px 10px 2px;font-style:italic;color:#666666">Time series foundation models, zero-shot</td></tr>
+<tr><td style="padding:4px 10px">Timestral-209M (Mistral)</td><td style="padding:4px 10px;text-align:right">0.79</td><td style="padding:4px 10px;text-align:right">2.54</td><td style="padding:4px 10px;text-align:right">6.6</td><td style="padding:4px 10px;text-align:right"><b>14.2</b></td></tr>
+<tr><td style="padding:4px 10px">Chronos-2 (Amazon)</td><td style="padding:4px 10px;text-align:right">0.83</td><td style="padding:4px 10px;text-align:right">2.54</td><td style="padding:4px 10px;text-align:right">6.5</td><td style="padding:4px 10px;text-align:right">16.0</td></tr>
+<tr><td style="padding:4px 10px">TimesFM-3 (Google)</td><td style="padding:4px 10px;text-align:right">0.80</td><td style="padding:4px 10px;text-align:right">2.59</td><td style="padding:4px 10px;text-align:right">6.6</td><td style="padding:4px 10px;text-align:right">15.1</td></tr>
+<tr><td style="padding:4px 10px">t0 (The Forecasting Company)</td><td style="padding:4px 10px;text-align:right">0.82</td><td style="padding:4px 10px;text-align:right">2.62</td><td style="padding:4px 10px;text-align:right">6.8</td><td style="padding:4px 10px;text-align:right">15.2</td></tr>
+<tr><td style="padding:4px 10px">Timestral-5M (Mistral)</td><td style="padding:4px 10px;text-align:right">0.85</td><td style="padding:4px 10px;text-align:right">2.65</td><td style="padding:4px 10px;text-align:right">6.8</td><td style="padding:4px 10px;text-align:right">15.3</td></tr>
+<tr style="border-top:3px solid #191919;"><td colspan="5" style="padding:6px 10px 2px;font-style:italic;color:#666666">Rules of thumb</td></tr>
+<tr><td style="padding:4px 10px">Persistence</td><td style="padding:4px 10px;text-align:right">1.01</td><td style="padding:4px 10px;text-align:right">3.73</td><td style="padding:4px 10px;text-align:right">10.0</td><td style="padding:4px 10px;text-align:right">21.7</td></tr>
+<tr><td style="padding:4px 10px">Yesterday</td><td style="padding:4px 10px;text-align:right">2.42</td><td style="padding:4px 10px;text-align:right">2.96</td><td style="padding:4px 10px;text-align:right">8.1</td><td style="padding:4px 10px;text-align:right">21.6</td></tr>
+<tr><td style="padding:4px 10px">Climatology</td><td style="padding:4px 10px;text-align:right">2.98</td><td style="padding:4px 10px;text-align:right">3.06</td><td style="padding:4px 10px;text-align:right">7.9</td><td style="padding:4px 10px;text-align:right">13.9</td></tr>
 </tbody>
 </table>
 
 - **They are all about equally good.** Every model is off by about 0.8 °C in the next few hours and 2.3–2.7 °C one
   to two days ahead: differences of a few tenths of a degree, which you would hardly notice in a forecast.
-  LightGBM is a little better everywhere (one to two days ahead 0.2–0.3 °C, or 8–13%).
+  LightGBM is a little better everywhere (one to two days ahead 0.2–0.3 °C, or 8–13%).[^sig]
 - **They all clearly beat the rules of thumb**, which are off by 3–3.7 °C one to two days ahead.
 - **Their uncertainty is roughly right.** Every model also gives a range that should contain the true
   temperature 80% of the time (for LightGBM and the rules of thumb: from their errors on 2022–2023). One to two
@@ -166,10 +187,11 @@ real data at all**: every series the model sees in training is generated on the 
 only used to evaluate: the small pilot models below were checked on 2022–2023, the test years 2024–2025 were
 only used for the final numbers, and we simply use the final checkpoint of the run.
 
-**The model.** A small transformer of 5 million parameters, the size of Timestral-5M:
+**The model.** A small transformer of 5 million parameters, the size of Timestral-5M, trained on about
+2.9 billion values with a quantile (pinball) loss:
 
 - the series is cut into patches of 32 hours, which play the role of words in a language model;
-- 8 layers; attention runs along time, and 2 of the layers also attend *across* series, so the temperature can
+- 8 layers of width 192; attention runs along time, and 2 of the layers also attend *across* series, so the temperature can
   read its covariates and neighbours;
 - each series has a role: target, covariate known in advance, or covariate known only up to now;
 - the output is 21 quantiles for the next 128 hours, so one pass gives a full forecast with uncertainty.
@@ -208,7 +230,8 @@ included. Two gaps remain:
   degree behind the best TSFM.
 
 So a gap to the state of the art remains. Note that we did nothing beyond plain pretraining on synthetic data:
-no real data and no fancy post-training, which the big models do get.
+no real data and no fancy post-training. The big models get both: real data in pretraining and
+post-training on top.
 
 ## 4. Same data for everyone: the context window
 
@@ -275,6 +298,10 @@ months, not years. LightGBM simply turns more history into more training rows.
   gets you within 5% of Mistral's small model and a day and a half within about 1%, on synthetic data only. With all
   inputs available it is a few tenths of a degree further behind, so it does not match the state of the art, but you can wonder whether that matters, given that the state of the art
   in practice is often a well-tuned LightGBM.
+
+[^sig]: Paired tests over the forecast days (block bootstrap and Diebold–Mariano, on the probabilistic score):
+    from 7 hours ahead LightGBM is significantly better than every TSFM (by 7–14%, p < 0.01); in the first hours
+    Timestral-209M and TimesFM-3 are statistically tied with it.
 
 **Limitations.** One dataset, one variable (temperature), one country. Temperature is smooth and strongly
 seasonal; series like retail demand (many short, intermittent series, promotions) may behave differently. "Zero-shot" means the big models never
