@@ -188,7 +188,7 @@ only used to evaluate: the small pilot models below were checked on 2022–2023,
 only used for the final numbers, and we simply use the final checkpoint of the run.
 
 **The model.** A small transformer of 5 million parameters, the size of Timestral-5M, trained on about
-2.9 billion values with a quantile (pinball) loss:
+90 billion values (2.9 billion patches) with a quantile (pinball) loss:
 
 - the series is cut into patches of 32 hours, which play the role of words in a language model;
 - 8 layers of width 192; attention runs along time, and 2 of the layers also attend *across* series, so the temperature can
