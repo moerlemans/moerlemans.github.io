@@ -203,8 +203,6 @@ only used for the final numbers, and we simply use the final checkpoint of the r
 - groups of series with known relationships: shared drivers, lagged copies (like weather moving from one station
   to the next), covariates that drive a target.
 
-[![Synthetic training series and one real temperature series]({{ '/assets/tsfm/synthetic.png' | relative_url }}){: .wide}]({{ '/assets/tsfm/synthetic.png' | relative_url }})
-
 **What I learned building it.**
 
 1. **You need surprisingly little to get close.** Before the main run I trained small pilot models to test every
