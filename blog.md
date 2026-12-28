@@ -14,7 +14,8 @@ Everything I've written.
 </p>
 
 <ul class="blog-list" id="blog-list">
-{% for post in site.posts %}
+{% assign published_posts = site.posts | where_exp: "p", "p.draft != true" %}
+{% for post in published_posts %}
   <li data-date="{{ post.date | date: '%s' }}" data-path="{{ post.url | relative_url }}">
     <a href="{{ post.url | relative_url }}">{{ post.title }}</a>
     <span class="blog-meta">{{ post.date | date: "%B %Y" }}<span class="blog-reads"></span></span>

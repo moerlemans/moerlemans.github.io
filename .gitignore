@@ -2,3 +2,7 @@ _site/
 vendor/
 .bundle/
 Gemfile.lock
+
+# local draft tooling and unreleased drafts
+_tools/
+_drafts/

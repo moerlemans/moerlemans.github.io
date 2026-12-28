@@ -29,6 +29,9 @@
         {% unless page.url == "/blog/" %}
         <p class="sidebar-blog"><a href="{{ '/blog/' | relative_url }}">All blog posts &rarr;</a></p>
         {% endunless %}
+        {% if page.url contains "/drafts/" and page.url != "/drafts/" %}
+        <p class="sidebar-blog"><a href="{{ '/drafts/' | relative_url }}">All drafts &rarr;</a></p>
+        {% endif %}
 
         {% if site.show_downloads %}
         <ul class="downloads">
