@@ -39,7 +39,7 @@ Everything I've written.
   function label(n) {
     var steps = [[1000, '1,000+'], [500, '500+'], [200, '200+'], [100, '100+']];
     for (var i = 0; i < steps.length; i++) if (n >= steps[i][0]) return 'Read by ' + steps[i][1] + ' people';
-    return n >= 2 ? 'Read by multiple people' : '';
+    return '';
   }
 
   function sortBy(key) {
