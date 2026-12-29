@@ -26,6 +26,10 @@ Occasionally, if I find something interesting to write about such as my work as 
 {% endfor %}
 - **[All blog posts →]({{ '/blog/' | relative_url }})**
 
+## Projects
+
+- **[Nd sliding window attention](https://github.com/moerlemans/Nd-sliding-window-attention)**: a fast CUDA kernel for PyTorch that does sliding window attention with register tokens on 1D to 8D grids (images, volumes, video, simulations). `pip install nd-sliding-window-attention`
+
 ## Selected Papers
 
 - S. Doyle\*, **M.A. Oerlemans**\*, et al. (2026). *Enabling DCIS subtyping: leveraging foundation models for robust grading and molecular biomarker scoring.* npj Breast Cancer. [doi.org/10.1038/s41523-026-00957-6](https://doi.org/10.1038/s41523-026-00957-6)
